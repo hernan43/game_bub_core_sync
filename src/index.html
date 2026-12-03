@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self';">
+  <title>Game Bub Core Sync</title>
+  <script src="theme.js"></script>
+  <link rel="stylesheet" href="style.css">
+  <script src="renderer.js" defer></script>
+</head>
+<body>
+  <header class="masthead">
+    <div class="brand"><span class="chip" aria-hidden="true"></span><h1>Game Bub Core Sync</h1></div>
+    <div class="header-controls">
+      <div class="connection"><span id="feed-dot"></span><span id="feed-status" role="status">Connecting to Core Directory…</span></div>
+      <div class="theme-switch" role="radiogroup" aria-label="Color theme">
+        <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+        <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+      </div>
+    </div>
+  </header>
+  <main>
+    <section class="device" aria-labelledby="card-heading">
+      <div class="device-info">
+        <span class="sd-icon" aria-hidden="true"></span>
+        <div><h2 id="card-heading">SD card</h2><p id="card-path">Mount your card over USB or use a card reader.</p></div>
+      </div>
+      <div class="device-actions"><button id="scan" hidden>Rescan</button><button id="choose" class="primary">Choose SD card</button></div>
+    </section>
+    <div id="notice" role="status" hidden></div>
+    <section class="catalog" aria-labelledby="catalog-heading">
+      <div class="section-heading">
+        <div><h2 id="catalog-heading">Core Directory</h2><p id="catalog-count"></p></div>
+        <button id="refresh">Refresh catalog</button>
+      </div>
+      <div class="filters">
+        <input id="search" type="search" aria-label="Search cores" placeholder="Search by core, system, or author">
+        <label class="select-label"><span>Hardware</span><select id="target" aria-label="Hardware revision"></select></label>
+        <label class="select-label"><span>Show</span><select id="filter" aria-label="Filter cores"><option value="all">All cores</option><option value="installed">On card</option><option value="updates">Updates</option><option value="available">Available</option><option value="bios">BIOS needed</option><option value="arcade">Arcade ROMs</option></select></label>
+      </div>
+      <div class="sync-options">
+        <label><input id="include-bios" type="checkbox" checked> Include BIOS from the MiSTer BIOS Database</label>
+        <label title="Downloads supported game sets for the selected cores. Some sets are large."><input id="include-arcade" type="checkbox"> Include arcade ROM downloads</label>
+        <label><input id="update-unknown" type="checkbox"> Update cores with unknown versions</label>
+      </div>
+      <div class="list-shell">
+        <table>
+          <thead><tr>
+            <th class="check-cell"><input id="select-all" type="checkbox" aria-label="Select all eligible visible cores"></th>
+            <th scope="col">Core</th><th scope="col">Release</th><th scope="col">Card status</th><th scope="col" class="right">Details</th>
+          </tr></thead>
+          <tbody id="rows"></tbody>
+        </table>
+        <p id="empty" class="empty">Loading the catalog…</p>
+      </div>
+    </section>
+  </main>
+  <footer class="action-bar">
+    <div class="selection">
+      <strong id="selection-count">0 selected</strong>
+      <span id="action-hint">Choose your SD card to install cores.</span>
+      <progress id="progress" aria-label="Download progress" hidden></progress>
+    </div>
+    <button id="cancel" hidden>Cancel</button>
+    <button id="sync" class="primary" disabled>Sync selected</button>
+  </footer>
+</body>
+</html>

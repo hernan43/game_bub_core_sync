@@ -1,0 +1,121 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs/promises');
+const os = require('node:os');
+const path = require('node:path');
+const { createHash } = require('node:crypto');
+const { test } = require('node:test');
+const { crc32 } = require('node:zlib');
+const { openCard } = require('../src/install.cjs');
+const { ARCADE_DB_URL, arcadePlan, createArcadeDownloader, syncArcade } = require('../src/arcade.cjs');
+const recipes = require('../src/data/arcade-recipes.json');
+
+test('arcade sync verifies MiSTer archives and writes only missing Game Bub outputs', async context => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'gamebub-arcade-test-'));
+  context.after(() => fs.rm(temp, { recursive: true, force: true }));
+  const root = path.join(temp, 'card');
+  await fs.mkdir(path.join(root, 'roms', 'Demo'), { recursive: true });
+  const existing = path.join(root, 'roms', 'Demo', 'OWN.ROM');
+  await fs.writeFile(existing, 'local game');
+  const card = await openCard(root);
+  const signal = new AbortController().signal;
+  const core = { id: 'Test.Arcade' };
+  const output = Buffer.from([0xff, 0xff, 0x22, 0x55, 0x33, 0x66]);
+  const crc = bytes => crc32(Buffer.from(bytes)).toString(16).padStart(8, '0');
+  const game = {
+    file: 'Test Game.rom', zips: ['demo.zip'],
+    md5: createHash('md5').update(output).digest('hex'),
+    parts: [
+      { fill: 'ff', repeat: 2 },
+      { width: 2, parts: [
+        { name: 'expected-chip.bin', crc: crc([0x11, 0x22, 0x33, 0x44]), lanes: '01', offset: 1, length: 2 },
+        { name: 'other.bin', crc: crc([0x55, 0x66]), lanes: '10' },
+      ] },
+    ],
+  };
+  recipes['test.arcade'] = {
+    folder: 'Demo', limit: 1024, games: [game, { ...game, file: 'own.rom' }],
+  };
+  context.after(() => delete recipes['test.arcade']);
+  const fixtures = filename => fs.readFile(path.join(__dirname, 'fixtures', filename));
+  const [db, zipped] = await Promise.all([fixtures('arcade-test-db.zip'), fixtures('arcade-test-chips.zip')]);
+  const bad = Buffer.from(zipped);
+  bad[0] ^= 1;
+  let archives = 0;
+  const fetcher = bytes => async url => {
+    if (url.href === ARCADE_DB_URL) return new Response(db);
+    if (url.hostname === 'archive.org') return Response.redirect('https://test.us.archive.org/demo.zip');
+    assert.equal(url.hostname, 'test.us.archive.org');
+    archives++;
+    return new Response(bytes);
+  };
+  assert.equal((await arcadePlan(card, core)).missing.length, 1);
+  const failure = await syncArcade(card, core, undefined, createArcadeDownloader(temp, signal, fetcher(bad)),
+    signal, () => {});
+  assert.equal(failure.count, 0);
+  assert.match(failure.issues[0], /size or MD5 verification/);
+  const downloader = createArcadeDownloader(temp, signal, fetcher(zipped));
+  const result = await syncArcade(card, core, undefined, downloader, signal, () => {});
+  assert.deepEqual(result, { count: 1, issues: [] });
+  assert.deepEqual(await fs.readFile(path.join(root, 'roms/Demo/Test Game.rom')), output);
+  assert.equal(await fs.readFile(existing, 'utf8'), 'local game');
+  assert.equal((await arcadePlan(card, core)).missing.length, 0);
+  const rerun = await syncArcade(card, core, undefined, downloader, signal, () => {});
+  assert.deepEqual(rerun, { count: 0, issues: [] });
+  assert.equal(archives, 2);
+});
+
+test('Neo Geo sync verifies a Darksoft archive and writes a configured Game Bub .neo image', async context => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'gamebub-neo-test-'));
+  context.after(() => fs.rm(temp, { recursive: true, force: true }));
+  const root = path.join(temp, 'card');
+  await fs.mkdir(root);
+  const card = await openCard(root);
+  const signal = new AbortController().signal;
+  const zipped = await fs.readFile(path.join(__dirname, 'fixtures/darksoft-test.zip'));
+  const game = {
+    file: 'demo.neo', archive: 'demo.zip', title: 'Demo', config: 0x12800000, vrombOffset: 2,
+    size: zipped.length, md5: createHash('md5').update(zipped).digest('hex'),
+  };
+  recipes['test.neo'] = { folder: 'NeoGeo', mode: 'darksoft', games: [game] };
+  context.after(() => delete recipes['test.neo']);
+  const downloader = createArcadeDownloader(temp, signal, async url => {
+    assert.equal(url.href, 'https://archive.org/download/mister_neogeo/demo.zip');
+    return new Response(zipped);
+  });
+  const result = await syncArcade(card, { id: 'Test.Neo' }, undefined, downloader, signal, () => {});
+  assert.deepEqual(result, { count: 1, issues: [] });
+  const output = await fs.readFile(path.join(root, 'roms/NeoGeo/demo.neo'));
+  assert.deepEqual(output.subarray(0, 4), Buffer.from([0x4e, 0x45, 0x4f, 1]));
+  assert.deepEqual(Array.from({ length: 6 }, (_, i) => output.readUInt32LE(4 + 4 * i)), [7, 3, 5, 2, 3, 7]);
+  assert.equal(output.toString('ascii', 0x2c, 0x30), 'Demo');
+  assert.equal(output.toString('ascii', 0x7c, 0x80), 'MVSC');
+  assert.equal(output.readUInt32LE(0x80), 0x12800000);
+  assert.equal(output.subarray(0x1000).toString(), 'programfixaudioaaBBBsprites');
+});
+
+test('stages a matching MRA and ZIP without counting them as a playable output', async context => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'gamebub-arcade-input-test-'));
+  context.after(() => fs.rm(temp, { recursive: true, force: true }));
+  const root = path.join(temp, 'card');
+  await fs.mkdir(root);
+  const card = await openCard(root);
+  const signal = new AbortController().signal;
+  const archivePath = path.join(__dirname, 'fixtures/arcade-test-chips.zip');
+  const core = { id: 'Test.Inputs' };
+  const mra = '<misterromdescription><rom index="1"><part>01</part></rom></misterromdescription>';
+  recipes['test.inputs'] = {
+    folder: 'TestBoard', mode: 'inputs', games: [{ file: 'demo.mra', zips: ['demo.zip'], mra }],
+  };
+  context.after(() => delete recipes['test.inputs']);
+  let downloads = 0;
+  const downloader = { async ready() {}, async archive() { downloads++; return archivePath; } };
+  const result = await syncArcade(card, core, undefined, downloader, signal, () => {});
+  assert.deepEqual(result, { count: 0, inputs: 1, issues: [] });
+  const destination = path.join(root, 'arcade-inputs/TestBoard');
+  assert.equal(await fs.readFile(path.join(destination, 'demo.mra'), 'utf8'), mra);
+  assert.deepEqual(await fs.readFile(path.join(destination, 'demo.zip')), await fs.readFile(archivePath));
+  assert.equal((await arcadePlan(card, core)).missing.length, 0);
+  assert.deepEqual(await syncArcade(card, core, undefined, downloader, signal, () => {}), { count: 0, issues: [] });
+  assert.equal(downloads, 1);
+  await assert.rejects(fs.access(path.join(root, 'roms')));
+});

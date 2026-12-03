@@ -1,0 +1,24 @@
+{
+  "name": "gamebub-core-sync",
+  "productName": "Game Bub Core Sync",
+  "version": "0.4.0",
+  "description": "Browse the Game Bub Core Directory and sync cores to a mounted microSD card.",
+  "author": "Core Sync contributors",
+  "private": true,
+  "main": "src/main.cjs",
+  "engines": { "node": ">=24" },
+  "scripts": {
+    "start": "electron .",
+    "test": "node --test",
+    "dist": "electron-builder --publish never"
+  },
+  "dependencies": { "yauzl": "3.4.0" },
+  "devDependencies": { "electron": "45.6.0", "electron-builder": "26.18.1" },
+  "build": {
+    "appId": "org.coresync.gamebub",
+    "files": ["src/**/*", "package.json"],
+    "mac": { "target": "dmg", "category": "public.app-category.utilities" },
+    "win": { "target": "nsis" },
+    "linux": { "target": "AppImage", "category": "Utility" }
+  }
+}
