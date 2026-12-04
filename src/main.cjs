@@ -277,6 +277,7 @@ handle('sync:start', async (keys, target, options) => {
 
       try {
         let bios;
+        let coreVersion;
         if (needsCore) {
           const asset = `${core.url}|${core.size}|${core.digest}`;
           let archive = archives.get(asset);
@@ -292,7 +293,11 @@ handle('sync:start', async (keys, target, options) => {
             }, AbortSignal.any([signal, AbortSignal.timeout(300000)]));
             archives.set(asset, archive);
           }
-          bios = await installCore(card, core, archive, target, signal, report, { addBios, updateUnknownVersions });
+          const installedCore = await installCore(card, core, archive, target, signal, report, {
+            addBios, updateUnknownVersions,
+          });
+          coreVersion = installedCore.version;
+          bios = installedCore;
         } else if (addBios) {
           bios = await installBios(card, installed, signal, report, addBios);
         }
@@ -307,9 +312,12 @@ handle('sync:start', async (keys, target, options) => {
             }
           }
         }
+        const changed = needsCore || bios?.files?.size || arcade?.count || arcade?.inputs || arcade?.promInstalled;
         results.push({
-          name: core.name, state: 'done',
-          biosCount: bios?.files.size ?? 0, biosIssues: bios?.issues ?? [],
+          name: core.name, state: changed ? 'done' : 'unchanged',
+          coreVersion, previousVersion: onCard?.version,
+          unknownVersionSkipped: stateLabel === 'unknown' && !needsCore,
+          biosCount: bios?.files?.size ?? 0, biosIssues: bios?.issues ?? [],
           arcadeCount: arcade?.count ?? 0,
           arcadeInputs: arcade?.inputs ?? 0, arcadeIssues: arcade?.issues ?? [],
         });

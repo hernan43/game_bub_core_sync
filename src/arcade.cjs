@@ -223,6 +223,14 @@ async function assembleArcadeRom(recipe, readChip, limit, signal) {
     chunks.push(bytes);
   }
   const output = Buffer.concat(chunks, size);
+  for (const patch of recipe.xorPatches ?? []) {
+    signal.throwIfAborted();
+    const mask = Buffer.from(patch.bytes, 'hex');
+    if (patch.offset < 0 || patch.offset + mask.length > size) {
+      throw new Error('Arcade ROM patch exceeds the assembled ROM size.');
+    }
+    for (let i = 0; i < mask.length; i++) output[patch.offset + i] ^= mask[i];
+  }
   if (!size || (recipe.size && recipe.size !== size) ||
       (recipe.crc32 && recipe.crc32 !== checksum(output)) ||
       (recipe.md5 && recipe.md5 !== createHash('md5').update(output).digest('hex')) ||
@@ -319,7 +327,10 @@ async function arcadePlan(card, core, folder) {
   const prom = fold(core.id) === 'alanswx.mcr' && folder && coreId(folder) &&
     await inspectFolder(path.join(card.root, 'cores')) &&
     !(await namesIn(path.join(card.root, 'cores', folder))).has(MCR_PROM.name);
-  return { destination, limit: data.limit, mode, missing, prom: Boolean(prom), total: data.games.length };
+  return {
+    destination, limit: data.limit, mode, missing, stagedFolder: data.stagedFolder,
+    prom: Boolean(prom), total: data.games.length,
+  };
 }
 
 async function writeArcadeFile(card, folder, file, bytes, signal) {
@@ -355,11 +366,21 @@ async function stageArcadeInputs(card, plan, game, downloader, signal, report) {
   await writeArcadeFile(card, plan.destination, game.file, Buffer.from(game.mra, 'utf8'), signal);
 }
 
+async function findStagedArchive(card, stagedFolder, name) {
+  if (!segment(name)) return null;
+  const inputs = path.join(card.root, 'arcade-inputs');
+  const folder = path.join(inputs, stagedFolder);
+  if (!await inspectFolder(inputs) || !await inspectFolder(folder)) return null;
+  const entry = (await fs.readdir(folder, { withFileTypes: true })).find(candidate =>
+    candidate.isFile() && fold(candidate.name) === fold(name));
+  return entry ? path.join(folder, entry.name) : null;
+}
+
 async function syncArcade(card, core, folder, downloader, signal, report) {
   const result = { count: 0, issues: [] };
   const plan = await arcadePlan(card, core, folder);
   if (!plan || (!plan.missing.length && !plan.prom)) return result;
-  if (plan.mode !== 'darksoft') {
+  if (plan.mode !== 'darksoft' && !plan.stagedFolder) {
     try {
       report('Loading MiSTer arcade ROM index');
       await downloader.ready();
@@ -368,6 +389,9 @@ async function syncArcade(card, core, folder, downloader, signal, report) {
       return { ...result, issues: [`MiSTer arcade ROM database: ${error.message}`] };
     }
   }
+  const getArchive = plan.stagedFolder ? async (name, report) =>
+    await findStagedArchive(card, plan.stagedFolder, name) ?? downloader.archive(name, report) :
+    downloader.archive;
   let prom = plan.prom;
   for (const [index, game] of plan.missing.entries()) {
     if (signal.aborted) return result;
@@ -386,7 +410,7 @@ async function syncArcade(card, core, folder, downloader, signal, report) {
         continue;
       }
 
-      const pool = await openRomPool(game.zips, downloader.archive, signal, gameProgress);
+      const pool = await openRomPool(game.zips, getArchive, signal, gameProgress);
       try {
         gameProgress(`Preparing ${game.file}`);
         const data = await assembleArcadeRom(game, pool.read, plan.limit, signal);
@@ -394,7 +418,8 @@ async function syncArcade(card, core, folder, downloader, signal, report) {
         if (prom) {
           const bytes = await pool.read(MCR_PROM, MCR_PROM.size).catch(() => null);
           if (bytes) {
-            await writeArcadeFile(card, path.join(card.root, 'cores', folder), MCR_PROM.name, bytes, signal);
+            result.promInstalled = await writeArcadeFile(card, path.join(card.root, 'cores', folder),
+              MCR_PROM.name, bytes, signal);
             prom = false;
           }
         }
@@ -412,7 +437,8 @@ async function syncArcade(card, core, folder, downloader, signal, report) {
       const pool = await openRomPool(MCR_PROM_ARCHIVES, downloader.archive, signal, report);
       try {
         const bytes = await pool.read(MCR_PROM, MCR_PROM.size);
-        await writeArcadeFile(card, path.join(card.root, 'cores', folder), MCR_PROM.name, bytes, signal);
+        result.promInstalled = await writeArcadeFile(card, path.join(card.root, 'cores', folder),
+          MCR_PROM.name, bytes, signal);
       } finally {
         pool.close();
       }

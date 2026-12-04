@@ -53,6 +53,10 @@ async function readInstalledCore(folder, id) {
   return config.metadata;
 }
 
+function metadataVersion(metadata) {
+  return typeof metadata.version === 'string' ? metadata.version.trim() : '';
+}
+
 async function openCard(folder) {
   const root = await fs.realpath(folder);
   if (fold(path.basename(root)) === 'cores') {
@@ -83,7 +87,7 @@ async function inspectCard(card) {
         try {
           const metadata = await readInstalledCore(path.join(cores, entry.name), entry.name);
           core.name = typeof metadata.name === 'string' ? metadata.name : core.id;
-          core.version = typeof metadata.version === 'string' ? metadata.version.trim() : '';
+          core.version = metadataVersion(metadata);
           core.valid = true;
         } catch {
           // An incomplete folder is shown as a repair candidate.
@@ -213,7 +217,7 @@ async function extractCore(archive, stage, core, target, signal) {
 
     const config = await fileJson(path.join(stage, 'core.json'));
     if (config?.metadata?.id !== core.id ||
-        (core.version && config.metadata.version?.trim?.() !== core.version)) {
+        (core.version && metadataVersion(config.metadata) !== core.version)) {
       throw new Error('The package core ID or version differs from the catalog.');
     }
     if (!Array.isArray(config.bitstreams) || !config.bitstreams.some(bit => bit?.target === target) ||
@@ -300,6 +304,7 @@ async function installCore(card, core, archive, target, signal, progress = () =>
   }
   const folder = snapshot.installed.find(item => fold(item.id) === fold(core.id))?.folder ?? core.id;
   let bios;
+  let version;
   await replaceCoreFolder(card, folder, signal, async (stage, existing) => {
     progress('Verifying and writing core files');
     const packaged = await extractCore(archive, stage, core, target, signal);
@@ -311,8 +316,13 @@ async function installCore(card, core, archive, target, signal, progress = () =>
       bios = await addBios(stage);
       await writeBiosFiles(stage, bios.files, signal);
     }
+  }, async destination => {
+    version = metadataVersion(await readInstalledCore(destination, core.id));
+    if (core.version && version !== core.version) {
+      throw new Error(`Card reports ${version || 'an unknown version'} after installing ${core.version}.`);
+    }
   });
-  return bios;
+  return { ...(bios ?? {}), version };
 }
 
 async function installBios(card, installed, signal, progress, addBios) {
@@ -343,7 +353,7 @@ async function writeBiosFiles(stage, files, signal) {
   }
 }
 
-async function replaceCoreFolder(card, folder, signal, prepare) {
+async function replaceCoreFolder(card, folder, signal, prepare, verify) {
   signal.throwIfAborted();
   await assertCard(card);
   const cores = path.join(card.root, 'cores');
@@ -357,6 +367,7 @@ async function replaceCoreFolder(card, folder, signal, prepare) {
   const backup = path.join(transaction, 'old');
   await fs.mkdir(transaction);
   let backedUp = false;
+  let placed = false;
   let committed = false;
   try {
     await fs.mkdir(stage);
@@ -370,15 +381,16 @@ async function replaceCoreFolder(card, folder, signal, prepare) {
       throw new Error('A core folder appeared during the install. Rescan the card and retry.');
     }
     await fs.rename(stage, destination);
+    placed = true;
+    if (verify) await verify(destination);
     committed = true;
   } catch (error) {
     await assertCard(card);
-    if (backedUp) {
-      try {
-        await fs.rename(backup, destination);
-      } catch {
-        throw new Error(`The original core is in ${backup}. Reconnect the card and run recovery. ${error.message}`);
-      }
+    try {
+      if (placed) await fs.rename(destination, stage);
+      if (backedUp) await fs.rename(backup, destination);
+    } catch {
+      throw new Error(`The install could not be rolled back. Check ${transaction}. ${error.message}`);
     }
     try {
       await fs.rm(transaction, { force: true, recursive: true });

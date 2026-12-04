@@ -147,3 +147,49 @@ test('an opted-in sync updates unknown versions but preserves verifiably newer r
     /card state changed/);
   assert.equal(await fs.readFile(bitstream, 'utf8'), 'replacement');
 });
+
+test('reads back the three reported core versions and marks them current on rescan', async context => {
+  const { card, root } = await cardFixture(context);
+  const archive = fixture('version-readback.zip');
+  const releases = [
+    ['ToadyM.PcEngine', '1.0.1-sgx', '1.0.2-sgx', 'cores/'],
+    ['ToadyM.PcEngineCD', '1.0.1', '1.0.2', 'cores/'],
+    ['jeremy.PSX', undefined, '0.2.3', ''],
+  ];
+  for (const [id, oldVersion, version, prefix] of releases) {
+    const folder = path.join(root, 'cores', id);
+    await fs.mkdir(folder, { recursive: true });
+    await fs.writeFile(path.join(folder, 'core.json'), JSON.stringify({
+      metadata: { id, version: oldVersion }, bitstreams: [{ target, filename: 'core.bit' }],
+    }));
+    await fs.writeFile(path.join(folder, 'core.bit'), 'previous');
+    await fs.writeFile(path.join(folder, 'personal.save'), 'preserved data');
+    const release = { id, version, corePath: prefix + id };
+    assert.equal(statusFor(release, await inspectCard(card)), oldVersion ? 'update' : 'unknown');
+    const installed = await installCore(card, release, archive, target, signal, undefined, {
+      updateUnknownVersions: !oldVersion,
+    });
+    assert.equal(installed.version, version);
+    assert.equal(statusFor(release, await inspectCard(card)), 'current');
+    assert.equal(await fs.readFile(path.join(folder, 'core.bit'), 'utf8'), 'updated ' + id);
+    assert.equal(await fs.readFile(path.join(folder, 'personal.save'), 'utf8'), 'preserved data');
+  }
+});
+
+test('restores the original install if the card reports the wrong version after a write', async context => {
+  const { card, bitstream } = await cardFixture(context);
+  await installCore(card, core, fixture('initial.zip'), target, signal);
+  const addBios = async stage => {
+    const metadataPath = path.join(stage, 'core.json');
+    const metadata = JSON.parse(await fs.readFile(metadataPath, 'utf8'));
+    metadata.metadata.version = core.version;
+    await fs.writeFile(metadataPath, JSON.stringify(metadata));
+    return { files: new Map(), issues: [] };
+  };
+  await assert.rejects(installCore(card, update, fixture('update.zip'), target, signal, undefined, { addBios }),
+    /Card reports 1\.0\.0 after installing 1\.1\.0/);
+  assert.equal(await fs.readFile(bitstream, 'utf8'), 'initial');
+  const state = await inspectCard(card);
+  assert.equal(statusFor(core, state), 'current');
+  assert.equal(state.interrupted, false);
+});

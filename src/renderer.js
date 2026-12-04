@@ -304,8 +304,10 @@ async function sync() {
       includeArcade: el('include-arcade').checked,
       updateUnknownVersions: el('update-unknown').checked,
     });
-    const problems = result.results.filter(entry => entry.state !== 'done');
-    const done = result.results.length - problems.length;
+    const problems = result.results.filter(entry => ['failed', 'skipped'].includes(entry.state));
+    const unchanged = result.results.filter(entry => entry.state === 'unchanged');
+    const done = result.results.filter(entry => entry.state === 'done').length;
+    const coreWrites = result.results.filter(entry => entry.coreVersion !== undefined);
     if (result.card) updateCard(result.card);
     if (result.error) data.card = null;
     const biosCount = result.results.reduce((count, entry) => count + (entry.biosCount ?? 0), 0);
@@ -315,7 +317,8 @@ async function sync() {
     const arcadeInputs = result.results.reduce((count, entry) => count + (entry.arcadeInputs ?? 0), 0);
     const arcadeIssues = result.results.flatMap(entry =>
       (entry.arcadeIssues ?? []).map(issue => `${entry.name} — ${issue}`));
-    let summary = `${done} of ${result.requested} synced.`;
+    let summary = `${done} of ${result.requested} changed.`;
+    if (coreWrites.length) summary += ` Wrote ${coreWrites.length} core ${coreWrites.length === 1 ? 'package' : 'packages'}.`;
     if (arcadeCount) summary += ` Added ${arcadeCount} arcade ${arcadeCount === 1 ? 'ROM' : 'ROMs'}.`;
     if (arcadeInputs) summary += ` Staged ${arcadeInputs} arcade input ${arcadeInputs === 1 ? 'set' : 'sets'} for conversion.`;
     if (arcadeIssues.length) summary += ' Some arcade files need attention.';
@@ -323,9 +326,20 @@ async function sync() {
     if (biosIssues.length) summary += ' Some BIOS files need attention.';
     if (result.canceled) summary = `Sync canceled. ${summary}`;
     else if (result.error) summary = `${summary} ${result.error}`;
-    else if (done === result.requested) summary += ' You can eject the SD card.';
-    const notices = [...problems.map(entry => `${entry.name} — ${entry.message}`), ...biosIssues, ...arcadeIssues];
-    setNotice(summary, result.error || problems.length ? 'error' : notices.length ? 'warning' : 'success', notices);
+    else if (done + unchanged.length === result.requested) summary += ' You can eject the SD card.';
+    const coreVersions = coreWrites.map(entry => {
+      const previous = entry.previousVersion ? `${entry.previousVersion} → ` : '';
+      return `${entry.name} — on card ${previous}${entry.coreVersion || 'version unavailable'}`;
+    });
+    const unknownVersions = result.results.filter(entry => entry.unknownVersionSkipped);
+    const unknownMessages = unknownVersions.map(entry =>
+      `${entry.name} — core version unknown. Enable “Update cores with unknown versions” to reinstall it.`);
+    const unchangedMessages = unchanged.filter(entry => !entry.unknownVersionSkipped)
+      .map(entry => `${entry.name} — no files needed updating.`);
+    const notices = [...problems.map(entry => `${entry.name} — ${entry.message}`), ...biosIssues, ...arcadeIssues,
+      ...coreVersions, ...unknownMessages, ...unchangedMessages];
+    const warnings = biosIssues.length || arcadeIssues.length || unknownVersions.length;
+    setNotice(summary, result.error || problems.length ? 'error' : warnings ? 'warning' : 'success', notices);
     cardNotice();
   } catch (error) {
     showError(error);

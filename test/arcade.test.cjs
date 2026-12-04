@@ -119,3 +119,32 @@ test('stages a matching MRA and ZIP without counting them as a playable output',
   assert.equal(downloads, 1);
   await assert.rejects(fs.access(path.join(root, 'roms')));
 });
+
+test('Sega System 1 converts staged chip ZIPs offline and applies MRA XOR patches', async context => {
+  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'gamebub-sega-test-'));
+  context.after(() => fs.rm(temp, { recursive: true, force: true }));
+  const staged = path.join(temp, 'arcade-inputs', 'SegaSystem1');
+  await fs.mkdir(staged, { recursive: true });
+  await fs.copyFile(path.join(__dirname, 'fixtures/arcade-test-chips.zip'), path.join(staged, 'DEMO.ZIP'));
+  const card = await openCard(temp);
+  const signal = new AbortController().signal;
+  const shipped = recipes['toadym.segasys1'];
+  assert.equal(shipped.games.length, 18);
+  assert.equal(shipped.games.find(game => game.file === 'Block Gal.rom').xorPatches.length, 2);
+  const chip = Buffer.from([0x11, 0x22, 0x33, 0x44]);
+  const crc = crc32(chip).toString(16).padStart(8, '0');
+  recipes['test.sega'] = { ...shipped, games: [{
+    file: 'Demo.rom', zips: ['demo.zip'], parts: [{ name: 'renamed.bin', crc }],
+    xorPatches: [{ offset: 1, bytes: 'ff55' }],
+  }] };
+  context.after(() => delete recipes['test.sega']);
+  const downloader = createArcadeDownloader(temp, signal, async () => {
+    assert.fail('Existing staged archives should convert without network access.');
+  });
+  const core = { id: 'Test.Sega' };
+  const result = await syncArcade(card, core, undefined, downloader, signal, () => {});
+  assert.deepEqual(result, { count: 1, issues: [] });
+  assert.deepEqual(await fs.readFile(path.join(temp, 'roms/SegaSystem1/Demo.rom')),
+    Buffer.from([0x11, 0xdd, 0x66, 0x44]));
+  assert.equal((await arcadePlan(card, core)).missing.length, 0);
+});
