@@ -33,35 +33,6 @@ The current mappings cover PlayStation (US, Japan, and Europe), NES/FDS, Atari L
 
 BIOS sync adds missing files without replacing existing ones. Use **BIOS needed** to find installed cores that still need files. Already-current cores can receive BIOS files without re-downloading the core ZIP. When a known BIOS match is unavailable, the sync summary or release notes provide manual setup instructions. This includes Amiga Kickstart, ColecoVision OS-7, and the Japanese Super CD-ROM System Version 3.0 required by the current PC Engine CD release.
 
-## Arcade ROM sync
-
-Enable **Include arcade ROM downloads**, choose **Show → Arcade ROMs**, select the cores you want, and click **Sync selected**. This also works with cores you already installed. Game Bub prompts for a game file at launch. Browse to the matching folder in the table.
-
-| Core | Indexed game recipes | Folder |
-| --- | ---: | --- |
-| Capcom CPS-1 | 28 | `/roms/CPS1/` |
-| Capcom CPS-1.5 | 5 | `/roms/CPS15/` |
-| Capcom CPS-2 | 40 | `/roms/CPS2/` |
-| Irem M72 | 11 | `/roms/M72/` |
-| Irem M92 | 12 | `/roms/M92/` |
-| Bally Midway MCR | 19 | `/roms/MCR/` |
-| Universal Arcade | 31 | `/roms/Universal/` |
-| Neo Geo MVS | 241 candidates | `/roms/NeoGeo/` |
-| Sega System 1 | 18 game recipes | `/roms/SegaSystem1/` |
-| Tecmo | 3 input sets | `/arcade-inputs/Tecmo/` |
-
-For the MAME-based cores, the app uses the same compressed [ArcadeROMsDB_MiSTer](https://github.com/zakk4223/ArcadeROMsDB_MiSTer) index as Update All. It downloads just the indexed MAME or HBMAME archives needed by selected games, checks the archive size and MD5, verifies individual chip CRCs, and writes the assembled Game Bub files. A compatible chip can come from the merged parent named by the recipe. Each run fills missing files and reports unavailable or mismatched sets by game. Existing filenames on the card are preserved. Downloads can be large, especially for CPS-2.
-
-MCR also needs the 32-byte SSIO timing PROM at `/cores/alanswx.MCR/ssio.prom`. The app looks for it in matching MAME archives and reports when it needs to be supplied separately.
-
-**Neo Geo MVS** uses the ArcadeROMsDB project’s [Darksoft checksum index](https://github.com/zakk4223/ArcadeROMsDB_MiSTer/blob/main/darksoft_neogeo.json) and the [MiSTer Neo Geo cartridge definitions](https://github.com/MiSTer-devel/NeoGeo_MiSTer/blob/master/releases/romsets.xml). The source and cartridge definitions are indexed separately from the regular Update All arcade ZIP list. The app checks each ZIP and follows the [Game Bub port’s Darksoft converter](https://github.com/yankaihero/gamebub-mvs/blob/main/tools/darksoft2neo.py) to create the `.neo` file. It enforces the port converter’s 62 MiB SDRAM allowance and the core’s 64 MiB file limit. The candidate count includes games that may exceed those limits once unpacked. Keep **Include BIOS** enabled if the core still needs its three system files.
-
-**Sega System 1** builds the index-0 ROM payload from each MRA in the publisher’s source archive. Core Sync checks the CRCs of the required chips when using an existing ZIP from `/arcade-inputs/SegaSystem1/` and downloads required archives when absent. The publisher's standalone HTML converter is at `mra_tool/mra-rom-converter.html` inside `src.rar` on the [Sega System 1 release page](https://github.com/Tsudakawa/Sega-System-1-game-bub-core-/releases/tag/1.0.1).
-
-**Tecmo** downloads stage the original MRA and checked MAME ZIPs under `/arcade-inputs/Tecmo/`. Open the staged files with the publisher’s conversion workflow, then copy the resulting `.rom` files into a game folder on the SD card.
-
-The included recipe metadata comes from [Jotego’s MiSTer distribution](https://github.com/jotego/jtcores_mister/tree/main/_Arcade), [the official MiSTer distribution](https://github.com/MiSTer-devel/Distribution_MiSTer/tree/main/_Arcade), and the Game Bub [MCR](https://github.com/alanswx/MCR_GameBub/releases/tag/v0.7.0) and [Universal](https://github.com/alanswx/Universal_GameBub/releases/tag/v0.3.0) builders. It describes archive names, chip checksums, and assembly layouts.
-
 ## Update behavior
 
 The app reads the directory's published `cores.json` feed. It compares the installed `core.json` version against the catalog, skips current or newer installed cores, and labels versions it cannot compare. Enable **Update cores with unknown versions** to include these cores in the sync selection and install the latest catalog release when you click **Sync selected**. The option starts off and is saved between launches. If the installed and catalog versions still cannot be compared after syncing, the app can select that core again on the next card scan. The app also saves which release it installed in `.core-sync-release.json` inside each core's folder. If a publisher ships a new release without raising the version inside the core, the app still offers the update. Cores installed before version 0.4.3 have no such record. When the release tag and the version of one of those cores disagree, it is labeled **Reinstall to confirm**. Syncing it once records its release.
