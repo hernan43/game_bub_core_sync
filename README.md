@@ -25,6 +25,10 @@ The **Light** and **Dark** controls in the header use the Core Directory’s pur
 
 The release column shows the minimum firmware where the publisher specifies it. **Release ↗** opens the publisher's notes for setup and ROM requirements. This app installs catalog ZIP contents under each selected core's folder. It leaves unrelated folders and files untouched. Firmware updates and any files distributed outside the selected core's folder are handled separately by the device or the user.
 
+## Neo Geo games
+
+The app does not download Neo Geo games. Copy your own Darksoft-format ZIPs (`prom`, `crom0`, `m1rom` and so on, named by MAME set, such as `mslug.zip`) to `/arcade-inputs/NeoGeo` on the card and choose **Rescan**. With **Include arcade ROMs** on, syncing the Neo Geo core converts each recognized ZIP to a `.neo` file in `/roms/NeoGeo`. Regular MAME ZIPs use a different layout and are not converted. If you already have `.neo` files, copy them straight to `/roms/NeoGeo`. Existing files are never replaced.
+
 ## Update behavior
 
 The app reads the directory's published `cores.json` feed. It compares the installed `core.json` version against the catalog, skips current or newer installed cores, and labels versions it cannot compare. Enable **Update cores with unknown versions** to include these cores in the sync selection and install the latest catalog release when you click **Sync selected**. The option starts off and is saved between launches. If the installed and catalog versions still cannot be compared after syncing, the app can select that core again on the next card scan. The app also saves which release it installed in `.core-sync-release.json` inside each core's folder. If a publisher ships a new release without raising the version inside the core, the app still offers the update. Cores installed before version 0.4.3 have no such record. When the release tag and the version of one of those cores disagree, it is labeled **Reinstall to confirm**. Syncing it once records its release.

@@ -175,6 +175,7 @@ function addRow(row) {
     const unit = row.arcade.mode === 'inputs' ? 'arcade input sets' : 'arcade ROMs';
     status.append(node('small', '', `${row.arcade.missing} ${unit} missing`));
   }
+  else if (row.arcade?.needsSets) status.append(node('small', '', 'Add sets to /arcade-inputs/NeoGeo'));
   else if (row.arcade?.prom) status.append(node('small', '', 'SSIO timing PROM missing'));
 
   const details = node('td', 'right');

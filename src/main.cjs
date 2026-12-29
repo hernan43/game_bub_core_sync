@@ -189,7 +189,7 @@ async function cardSnapshot(selected) {
     const installed = state.installed.find(item => item.valid && fold(item.id) === fold(core.id));
     try {
       const plan = await arcadePlan(selected, core, installed?.folder);
-      state.arcade[core.key] = { missing: plan.missing.length, prom: plan.prom, mode: plan.mode };
+      state.arcade[core.key] = { missing: plan.missing.length, prom: plan.prom, mode: plan.mode, needsSets: plan.needsSets };
     } catch (error) {
       state.arcade[core.key] = { missing: 0, prom: false, error: error.message };
     }

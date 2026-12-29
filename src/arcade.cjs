@@ -9,7 +9,6 @@ const recipes = require('./data/arcade-recipes.json');
 
 const ARCADE_DB_URL = 'https://raw.githubusercontent.com/zakk4223/ArcadeROMsDB_MiSTer/db/arcade_roms_db.json.zip';
 const MAX_ARCHIVE = 160 * 1024 * 1024;
-const DARKSOFT_URL = 'https://archive.org/download/mister_neogeo/';
 const NEO_SDRAM_LIMIT = 62 * 1024 * 1024;
 const NEO_FILE_LIMIT = 64 * 1024 * 1024;
 const MAX_ENTRIES = 20000;
@@ -113,16 +112,6 @@ function createArcadeDownloader(temp, signal, fetcher = fetch) {
     archive(name, report) {
       if (!archives.has(name)) archives.set(name, loadArchive(name, report));
       return archives.get(name);
-    },
-    darksoft(game, report) {
-      const key = `darksoft/${game.archive}`;
-      if (!archives.has(key)) {
-        archives.set(key, downloadZip(game.archive, {
-          url: DARKSOFT_URL + encodeURIComponent(game.archive),
-          hash: game.md5, size: game.size,
-        }, report));
-      }
-      return archives.get(key);
     },
   };
 }
@@ -322,14 +311,22 @@ async function arcadePlan(card, core, folder) {
   const output = path.join(card.root, mode === 'inputs' ? 'arcade-inputs' : 'roms');
   const destination = path.join(output, data.folder);
   const installed = await inspectFolder(output) ? await namesIn(destination) : new Set();
-  const missing = data.games.filter(game => !installed.has(fold(game.file)) ||
+  let missing = data.games.filter(game => !installed.has(fold(game.file)) ||
     (mode === 'inputs' && game.zips.some(zip => !installed.has(fold(zip)))));
+  let needsSets = false;
+  if (mode === 'darksoft') {
+    // Neo Geo sets have no download source. Only sets the user put on the card can be converted.
+    const inputs = path.join(card.root, 'arcade-inputs');
+    const staged = await inspectFolder(inputs) ? await namesIn(path.join(inputs, data.folder)) : new Set();
+    missing = missing.filter(game => staged.has(fold(game.archive)));
+    needsSets = !missing.length && ![...installed].some(name => name.endsWith('.neo'));
+  }
   const prom = fold(core.id) === 'alanswx.mcr' && folder && coreId(folder) &&
     await inspectFolder(path.join(card.root, 'cores')) &&
     !(await namesIn(path.join(card.root, 'cores', folder))).has(MCR_PROM.name);
   return {
     destination, limit: data.limit, mode, missing, stagedFolder: data.stagedFolder,
-    prom: Boolean(prom), total: data.games.length,
+    prom: Boolean(prom), total: data.games.length, needsSets,
   };
 }
 
@@ -379,6 +376,10 @@ async function findStagedArchive(card, stagedFolder, name) {
 async function syncArcade(card, core, folder, downloader, signal, report) {
   const result = { count: 0, issues: [] };
   const plan = await arcadePlan(card, core, folder);
+  if (plan?.needsSets) {
+    result.issues.push('No game sets found. Copy your own Darksoft-format ZIPs to /arcade-inputs/NeoGeo, ' +
+      'or finished .neo files to /roms/NeoGeo.');
+  }
   if (!plan || (!plan.missing.length && !plan.prom)) return result;
   if (plan.mode !== 'darksoft' && !plan.stagedFolder) {
     try {
@@ -403,8 +404,9 @@ async function syncArcade(card, core, folder, downloader, signal, report) {
         continue;
       }
       if (plan.mode === 'darksoft') {
-        const archive = await downloader.darksoft(game, gameProgress);
         gameProgress(`Preparing ${game.file}`);
+        const archive = await findStagedArchive(card, path.basename(plan.destination), game.archive);
+        if (!archive) throw new Error(`${game.archive} is no longer a readable file in /arcade-inputs.`);
         const bytes = await assembleNeoGeo(game, archive, signal);
         if (await writeArcadeFile(card, plan.destination, game.file, bytes, signal)) result.count++;
         continue;

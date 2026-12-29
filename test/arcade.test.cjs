@@ -64,26 +64,37 @@ test('arcade sync verifies MiSTer archives and writes only missing Game Bub outp
   assert.equal(archives, 2);
 });
 
-test('Neo Geo sync verifies a Darksoft archive and writes a configured Game Bub .neo image', async context => {
-  const temp = await fs.mkdtemp(path.join(os.tmpdir(), 'gamebub-neo-test-'));
-  context.after(() => fs.rm(temp, { recursive: true, force: true }));
-  const root = path.join(temp, 'card');
-  await fs.mkdir(root);
+test('Neo Geo sync converts only user-supplied Darksoft archives without network access', async context => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), 'gamebub-neo-test-'));
+  context.after(() => fs.rm(root, { recursive: true, force: true }));
   const card = await openCard(root);
   const signal = new AbortController().signal;
-  const zipped = await fs.readFile(path.join(__dirname, 'fixtures/darksoft-test.zip'));
-  const game = {
-    file: 'demo.neo', archive: 'demo.zip', title: 'Demo', config: 0x12800000, vrombOffset: 2,
-    size: zipped.length, md5: createHash('md5').update(zipped).digest('hex'),
+  const core = { id: 'Test.Neo' };
+  const game = { file: 'demo.neo', archive: 'demo.zip', title: 'Demo', config: 0x12800000, vrombOffset: 2 };
+  recipes['test.neo'] = {
+    folder: 'NeoGeo', mode: 'darksoft',
+    games: [game, { ...game, file: 'absent.neo', archive: 'absent.zip' },
+      { ...game, file: 'broken.neo', archive: 'broken.zip' }],
   };
-  recipes['test.neo'] = { folder: 'NeoGeo', mode: 'darksoft', games: [game] };
   context.after(() => delete recipes['test.neo']);
-  const downloader = createArcadeDownloader(temp, signal, async url => {
-    assert.equal(url.href, 'https://archive.org/download/mister_neogeo/demo.zip');
-    return new Response(zipped);
-  });
-  const result = await syncArcade(card, { id: 'Test.Neo' }, undefined, downloader, signal, () => {});
-  assert.deepEqual(result, { count: 1, issues: [] });
+  const downloader = createArcadeDownloader(root, signal, async () => assert.fail('Neo Geo must not download.'));
+  const sync = () => syncArcade(card, core, undefined, downloader, signal, () => {});
+
+  const empty = await sync();
+  assert.equal(empty.count, 0);
+  assert.equal(empty.issues.length, 1);
+  assert.match(empty.issues[0], /arcade-inputs\/NeoGeo/);
+
+  const staged = path.join(root, 'arcade-inputs/NeoGeo');
+  await fs.mkdir(staged, { recursive: true });
+  await fs.copyFile(path.join(__dirname, 'fixtures/darksoft-test.zip'), path.join(staged, 'DEMO.ZIP'));
+  await fs.copyFile(path.join(__dirname, 'fixtures/arcade-test-chips.zip'), path.join(staged, 'broken.zip'));
+  assert.equal((await arcadePlan(card, core)).missing.length, 2);
+  const result = await sync();
+  assert.equal(result.count, 1);
+  assert.deepEqual(result.issues, ['broken.neo: Darksoft ZIP is missing its program or sprite ROM.']);
+  await fs.rm(path.join(staged, 'broken.zip'));
+  assert.deepEqual(await sync(), { count: 0, issues: [] });
   const output = await fs.readFile(path.join(root, 'roms/NeoGeo/demo.neo'));
   assert.deepEqual(output.subarray(0, 4), Buffer.from([0x4e, 0x45, 0x4f, 1]));
   assert.deepEqual(Array.from({ length: 6 }, (_, i) => output.readUInt32LE(4 + 4 * i)), [7, 3, 5, 2, 3, 7]);
