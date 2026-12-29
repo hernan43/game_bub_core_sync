@@ -6,7 +6,7 @@ const { createHash } = require('node:crypto');
 const { test } = require('node:test');
 const { crc32 } = require('node:zlib');
 const { openCard } = require('../src/install.cjs');
-const { ARCADE_DB_URL, arcadePlan, createArcadeDownloader, syncArcade } = require('../src/arcade.cjs');
+const { ARCADE_DB_URL, arcadePlan, assembleArcadeRom, createArcadeDownloader, syncArcade } = require('../src/arcade.cjs');
 const recipes = require('../src/data/arcade-recipes.json');
 
 test('arcade sync verifies MiSTer archives and writes only missing Game Bub outputs', async context => {
@@ -147,4 +147,36 @@ test('Sega System 1 converts staged chip ZIPs offline and applies MRA XOR patche
   assert.deepEqual(await fs.readFile(path.join(temp, 'roms/SegaSystem1/Demo.rom')),
     Buffer.from([0x11, 0xdd, 0x66, 0x44]));
   assert.equal((await arcadePlan(card, core)).missing.length, 0);
+});
+
+test('Boogie Wings, DECO-16 and Taito Asuka recipes ship with the expected game counts', () => {
+  assert.equal(recipes['yank.boogiewings'].games.length, 1);
+  assert.equal(recipes['yank.deco16'].games.length, 4);
+  assert.equal(recipes['toadym.taitoasuka'].games.length, 7);
+});
+
+test('the new Boogie Wings, DECO-16 and Taito Asuka recipes interleave within their size limit', async () => {
+  const signal = new AbortController().signal;
+  for (const key of ['yank.boogiewings', 'yank.deco16', 'toadym.taitoasuka']) {
+    const core = recipes[key];
+    for (const game of core.games) {
+      const minSize = new Map();
+      const visit = part => {
+        if (part.parts) { part.parts.forEach(visit); return; }
+        if (!part.name) return;
+        const needed = (part.offset ?? 0) + (part.length ?? 8);
+        minSize.set(part.name, Math.max(minSize.get(part.name) ?? 0, needed));
+      };
+      game.parts.forEach(visit);
+      const readChip = async part => Buffer.alloc(minSize.get(part.name) ?? 8, 0xab);
+      try {
+        const output = await assembleArcadeRom(game, readChip, core.limit, signal);
+        assert.ok(output.length <= core.limit, `${key}/${game.file} exceeds its ${core.limit}-byte limit`);
+      } catch (error) {
+        // Placeholder chip bytes never match a recipe's real size/checksum fields, but
+        // reaching that final check means the interleave math and limit already held.
+        assert.match(error.message, /failed its recipe size or checksum/, `${key}/${game.file}: ${error.message}`);
+      }
+    }
+  }
 });

@@ -25,14 +25,6 @@ The **Light** and **Dark** controls in the header use the Core Directory’s pur
 
 The release column shows the minimum firmware where the publisher specifies it. **Release ↗** opens the publisher's notes for setup and ROM requirements. This app installs catalog ZIP contents under each selected core's folder. It leaves unrelated folders and files untouched. Firmware updates and any files distributed outside the selected core's folder are handled separately by the device or the user.
 
-## BIOS sync
-
-**Include BIOS from the MiSTer BIOS Database** is on by default. The app uses the same [BiosDB_MiSTer](https://github.com/ajgowans/BiosDB_MiSTer) database that [Update All](https://github.com/theypsilon/Update_All_MiSTer) uses. It checks the published file size and MD5, verifies the entry against a known compatible BIOS revision, and uses the filename required by the Game Bub core's `files.json`. BIOS files come from the database's upstream host. The source download contains no BIOS binaries.
-
-The current mappings cover PlayStation (US, Japan, and Europe), NES/FDS, Atari Lynx, Saturn, 3DO (including optional Kanji), Apple IIGS, Macintosh LC, WonderSwan / Color, and Neo Geo MVS. Neo Geo prompts for the three system files at startup. Browse to that core's folder on the card and choose `sp-s2.sp1` (or your own UniBIOS), `sfix.sfix`, and `000-lo.lo` when prompted.
-
-BIOS sync adds missing files without replacing existing ones. Use **BIOS needed** to find installed cores that still need files. Already-current cores can receive BIOS files without re-downloading the core ZIP. When a known BIOS match is unavailable, the sync summary or release notes provide manual setup instructions. This includes Amiga Kickstart, ColecoVision OS-7, and the Japanese Super CD-ROM System Version 3.0 required by the current PC Engine CD release.
-
 ## Update behavior
 
 The app reads the directory's published `cores.json` feed. It compares the installed `core.json` version against the catalog, skips current or newer installed cores, and labels versions it cannot compare. Enable **Update cores with unknown versions** to include these cores in the sync selection and install the latest catalog release when you click **Sync selected**. The option starts off and is saved between launches. If the installed and catalog versions still cannot be compared after syncing, the app can select that core again on the next card scan. The app also saves which release it installed in `.core-sync-release.json` inside each core's folder. If a publisher ships a new release without raising the version inside the core, the app still offers the update. Cores installed before version 0.4.3 have no such record. When the release tag and the version of one of those cores disagree, it is labeled **Reinstall to confirm**. Syncing it once records its release.
