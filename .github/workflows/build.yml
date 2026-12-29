@@ -20,7 +20,7 @@ jobs:
           - runner: ubuntu-22.04
             platform: Linux
             extension: AppImage
-          - runner: macos-15
+          - runner: macos-15-intel
             platform: macOS
             extension: dmg
     runs-on: ${{ matrix.runner }}
