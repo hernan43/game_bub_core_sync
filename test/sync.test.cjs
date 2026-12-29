@@ -176,6 +176,51 @@ test('reads back the three reported core versions and marks them current on resc
   }
 });
 
+test('offers a new release that kept its old internal version', async context => {
+  const { root, card, bitstream } = await cardFixture(context);
+  const first = { ...core, key: '1:Test.NES', tag: 'v1.0.0', url: 'https://example.com/a.zip',
+    digest: 'a'.repeat(64), publishedAt: '2026-01-01T00:00:00Z' };
+  const second = { ...first, tag: 'v1.0.1', url: 'https://example.com/b.zip',
+    digest: 'b'.repeat(64), publishedAt: '2026-02-01T00:00:00Z' };
+  const status = async release => statusFor(release, await inspectCard(card));
+
+  await installCore(card, first, fixture('initial.zip'), target, signal);
+  assert.equal(await status(first), 'current');
+  assert.equal(await status(second), 'update');
+  assert.equal(await status({ ...second, key: '2:Test.NES' }), 'current');
+  await fs.writeFile(bitstream, 'stale');
+  await installCore(card, second, fixture('initial.zip'), target, signal);
+  assert.equal(await fs.readFile(bitstream, 'utf8'), 'initial');
+  assert.equal(await status(second), 'current');
+  assert.equal(await status(first), 'newer');
+
+  const record = path.join(root, 'cores', core.id, '.core-sync-release.json');
+  await fs.writeFile(record, 'damaged');
+  assert.equal(await status(first), 'current');
+  assert.equal(await status(second), 'verify');
+  await fs.unlink(record);
+  assert.equal(await status({ ...first, tag: 'v1.0' }), 'current');
+  assert.equal(await status(second), 'verify');
+  await installCore(card, second, fixture('initial.zip'), target, signal);
+  assert.equal(await status(second), 'current');
+});
+
+test('a recorded release settles a core that has no comparable version', async context => {
+  const { root, card } = await cardFixture(context);
+  const release = { ...core, key: '1:Test.NES', tag: 'nightly', digest: 'a'.repeat(64) };
+  await installCore(card, release, fixture('initial.zip'), target, signal);
+  const folder = path.join(root, 'cores', core.id);
+  for (const [name, edit] of [['core.json', file => { delete file.metadata.version; }],
+    ['.core-sync-release.json', file => { file.version = ''; }]]) {
+    const file = JSON.parse(await fs.readFile(path.join(folder, name), 'utf8'));
+    edit(file);
+    await fs.writeFile(path.join(folder, name), JSON.stringify(file));
+  }
+  const unversioned = { ...release, version: '' };
+  assert.equal(statusFor(unversioned, await inspectCard(card)), 'current');
+  assert.equal(statusFor({ ...unversioned, digest: 'b'.repeat(64) }, await inspectCard(card)), 'update');
+});
+
 test('restores the original install if the card reports the wrong version after a write', async context => {
   const { card, bitstream } = await cardFixture(context);
   await installCore(card, core, fixture('initial.zip'), target, signal);

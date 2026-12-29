@@ -2,10 +2,11 @@ const api = window.coreSync;
 const el = id => document.getElementById(id);
 const data = { catalog: null, card: null, busy: false, syncing: false, selected: new Set(),
   firstSelectionPending: null, autoSelect: false };
-const ready = new Set(['available', 'update', 'repair', 'bios', 'arcade']);
+const ready = new Set(['available', 'update', 'repair', 'verify', 'bios', 'arcade']);
 const labels = {
   'no-card': '—', available: 'Available', update: 'Update available',
   current: 'Up to date', newer: 'Newer on card', repair: 'Repair available',
+  verify: 'Reinstall to confirm',
   arcade: 'Arcade ROMs available', bios: 'BIOS available', conflict: 'Folder conflict', unknown: 'Version unknown', local: 'On card',
 };
 const fold = value => value.normalize('NFC').toLowerCase();
@@ -64,7 +65,7 @@ function visibleRows() {
   }
   const filtered = rows.filter(row => {
     if (filter === 'installed' && !row.local) return false;
-    if (filter === 'updates' && !row.forceUpdate && !['update', 'repair'].includes(row.status)) return false;
+    if (filter === 'updates' && !row.forceUpdate && !['update', 'repair', 'verify'].includes(row.status)) return false;
     if (filter === 'available' && row.status !== 'available') return false;
     if (filter === 'bios' && !row.bios?.missing && !row.bios?.manual.length) return false;
     if (filter === 'arcade' && !row.arcade) return false;
@@ -147,6 +148,9 @@ function addRow(row) {
 
   const release = node('td', 'release');
   release.append(node('span', '', row.version || row.tag || '—'));
+  if (row.version && row.tag && row.tag.replace(/^v/i, '') !== row.version) {
+    release.append(node('small', '', `Release ${row.tag}`));
+  }
   if (row.minFirmware) release.append(node('small', '', `FW ≥ ${row.minFirmware}`));
 
   const status = node('td', 'status');
@@ -157,6 +161,9 @@ function addRow(row) {
     status.append(node('small', '', `On card ${row.local.version}`));
   }
 
+  if (row.status === 'verify') {
+    status.firstChild.title = 'The release tag and the version inside this core differ, so the app cannot tell which release is on the card. Syncing it once records the release.';
+  }
   if (row.bios?.missing) status.append(node('small', '', `${row.bios.missing} BIOS ${row.bios.missing === 1 ? 'file' : 'files'} missing`));
   if (row.bios?.manual.length) {
     const note = node('small', '', 'Manual BIOS setup');

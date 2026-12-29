@@ -1,7 +1,7 @@
 {
   "name": "gamebub-core-sync",
   "productName": "Game Bub Core Sync",
-  "version": "0.4.2",
+  "version": "0.4.3",
   "description": "Browse the Game Bub Core Directory and sync cores to a mounted microSD card.",
   "author": "Core Sync contributors",
   "private": true,

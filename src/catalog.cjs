@@ -75,6 +75,7 @@ function parseCatalog(document) {
         description: typeof item.description === 'string' ? item.description : '',
         minFirmware: typeof latest.min_firmware === 'string' ? latest.min_firmware : '',
         version, tag, releaseUrl,
+        publishedAt: typeof latest.published_at === 'string' ? latest.published_at : '',
         url: latest.download_url, size: latest.asset_size,
         digest: latest.asset_sha256?.toLowerCase() ?? null, corePath: latest.core_path,
       });

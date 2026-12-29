@@ -11,6 +11,8 @@ const MAX_UNPACKED = 512 * 1024 * 1024;
 const MAX_ENTRIES = 10000;
 const MAX_METADATA = 256 * 1024;
 const STATE_FOLDER = '.gamebub-core-sync';
+// Kept inside each core folder so it moves, and is replaced, together with the core.
+const RELEASE_FILE = '.core-sync-release.json';
 
 async function statIfPresent(file) {
   try {
@@ -57,6 +59,40 @@ function metadataVersion(metadata) {
   return typeof metadata.version === 'string' ? metadata.version.trim() : '';
 }
 
+function releaseRecord(core, version) {
+  return {
+    schema: 1, version, listing: core.key ?? null, tag: core.tag ?? null, url: core.url ?? null,
+    sha256: core.digest ?? null, publishedAt: core.publishedAt || null,
+  };
+}
+
+async function readRelease(folder, version) {
+  try {
+    const record = await fileJson(path.join(folder, RELEASE_FILE));
+    // A different version means the core was replaced outside the app.
+    return record?.schema === 1 && record.version === version ? record : null;
+  } catch {
+    return null;
+  }
+}
+
+function compareRelease(record, core) {
+  const latest = releaseRecord(core, core.version);
+  // Another repository's listing of the same core ID says nothing about this one.
+  if (record.listing !== latest.listing) return null;
+  if (record.sha256 && latest.sha256 ? record.sha256 === latest.sha256 :
+    record.tag === latest.tag && record.url === latest.url) return 0;
+  // An older cached catalog must not offer a downgrade.
+  return Date.parse(record.publishedAt) > Date.parse(latest.publishedAt) ? 1 : -1;
+}
+
+function tagDisagrees(core) {
+  const numbers = value => /^v?(\d+(?:\.\d+)*)/i.exec(value ?? '')?.[1];
+  const tag = numbers(core.tag);
+  const version = numbers(core.version);
+  return Boolean(tag && version) && compareVersions(tag, version) !== 0;
+}
+
 async function openCard(folder) {
   const root = await fs.realpath(folder);
   if (fold(path.basename(root)) === 'cores') {
@@ -82,12 +118,13 @@ async function inspectCard(card) {
   if (await directoryIfPresent(cores)) {
     for (const entry of await fs.readdir(cores, { withFileTypes: true })) {
       if (!coreId(entry.name)) continue;
-      const core = { folder: entry.name, id: entry.name, name: entry.name, version: '', valid: false };
+      const core = { folder: entry.name, id: entry.name, name: entry.name, version: '', valid: false, release: null };
       if (entry.isDirectory()) {
         try {
           const metadata = await readInstalledCore(path.join(cores, entry.name), entry.name);
           core.name = typeof metadata.name === 'string' ? metadata.name : core.id;
           core.version = metadataVersion(metadata);
+          core.release = await readRelease(path.join(cores, entry.name), core.version);
           core.valid = true;
         } catch {
           // An incomplete folder is shown as a repair candidate.
@@ -145,10 +182,13 @@ function statusFor(core, card) {
   if (!local) return 'available';
   if (!local.valid) return 'repair';
   const comparison = compareVersions(local.version, core.version);
-  if (comparison === 0) return 'current';
   if (comparison === 1) return 'newer';
   if (comparison === -1) return 'update';
-  return 'unknown';
+  // Publishers sometimes ship a new release without raising the version inside it.
+  const release = local.release ? compareRelease(local.release, core) : null;
+  if (release !== null) return { '-1': 'update', 0: 'current', 1: 'newer' }[release];
+  if (comparison === null) return 'unknown';
+  return !local.release && tagDisagrees(core) ? 'verify' : 'current';
 }
 
 async function extractCore(archive, stage, core, target, signal) {
@@ -288,7 +328,7 @@ async function recoverCard(card) {
   }
 }
 
-const installableStatuses = new Set(['available', 'update', 'repair']);
+const installableStatuses = new Set(['available', 'update', 'repair', 'verify']);
 
 function canInstallCore(status, updateUnknownVersions) {
   return installableStatuses.has(status) || (status === 'unknown' && updateUnknownVersions);
@@ -312,6 +352,9 @@ async function installCore(card, core, archive, target, signal, progress = () =>
       progress('Preserving existing card files');
       await copyLocalFiles(existing, stage, packaged, signal);
     }
+    const { metadata } = await fileJson(path.join(stage, 'core.json'));
+    await fs.writeFile(path.join(stage, RELEASE_FILE),
+      JSON.stringify(releaseRecord(core, metadataVersion(metadata))), { flush: true, signal });
     if (addBios) {
       bios = await addBios(stage);
       await writeBiosFiles(stage, bios.files, signal);
