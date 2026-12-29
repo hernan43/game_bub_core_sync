@@ -25,6 +25,10 @@ The **Light** and **Dark** controls in the header use the Core Directory’s pur
 
 The release column shows the minimum firmware where the publisher specifies it. **Release ↗** opens the publisher's notes for setup and ROM requirements. This app installs catalog ZIP contents under each selected core's folder. It leaves unrelated folders and files untouched. Firmware updates and any files distributed outside the selected core's folder are handled separately by the device or the user.
 
+## Firmware
+
+The **Latest firmware** row links to the newest official [handheld](https://github.com/elipsitz/gamebub/releases) and [Dock](https://github.com/gamebub/dock-firmware/releases) firmware. Clicking one downloads its `.uf2` file in your browser. Your current version is shown on the handheld under **Settings → About**. The app does not install firmware. **How to update ↗** opens the official instructions.
+
 ## Neo Geo games
 
 The app does not download Neo Geo games. Copy your own Darksoft-format ZIPs (`prom`, `crom0`, `m1rom` and so on, named by MAME set, such as `mslug.zip`) to `/arcade-inputs/NeoGeo` on the card and choose **Rescan**. With **Include arcade ROMs** on, syncing the Neo Geo core converts each recognized ZIP to a `.neo` file in `/roms/NeoGeo`. Regular MAME ZIPs use a different layout and are not converted. If you already have `.neo` files, copy them straight to `/roms/NeoGeo`. Existing files are never replaced.

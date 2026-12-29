@@ -236,6 +236,23 @@ function updateCard(snapshot) {
   cardNotice();
 }
 
+async function showFirmware() {
+  const firmware = await api.listFirmware();
+  el('firmware').hidden = !firmware.length;
+  el('firmware-links').replaceChildren(...firmware.map(item => {
+    const button = node('button', 'link-button', `${item.name} ${item.version} ↓`);
+    button.setAttribute('aria-label', `Download ${item.name} firmware ${item.version}`);
+    button.addEventListener('click', () => api.openFirmware(item.id).catch(showError));
+    const entry = node('div');
+    entry.append(button);
+    if (item.publishedAt) {
+      const date = new Date(item.publishedAt).toLocaleDateString(undefined, { dateStyle: 'medium' });
+      entry.append(node('small', '', `Released ${date}`));
+    }
+    return entry;
+  }));
+}
+
 async function cardAction(action) {
   data.busy = true;
   render();
@@ -257,6 +274,7 @@ async function cardAction(action) {
 
 async function refresh() {
   data.busy = true;
+  showFirmware().catch(error => console.warn('Unable to list firmware:', error.message));
   el('feed-status').textContent = 'Refreshing Core Directory…';
   el('feed-dot').className = '';
   render();
@@ -417,6 +435,7 @@ el('update-unknown').addEventListener('change', async () => {
     render();
   }
 });
+el('firmware-guide').addEventListener('click', () => api.openFirmware('guide').catch(showError));
 el('refresh').addEventListener('click', refresh);
 el('choose').addEventListener('click', () => cardAction(api.chooseCard));
 el('scan').addEventListener('click', () => cardAction(api.scanCard));

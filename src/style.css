@@ -148,6 +148,15 @@ main { max-width: 1200px; margin: auto; padding: 25px 28px 108px; }
 .sd-icon::before { content: ""; position: absolute; width: 15px; height: 8px; top: 8px; left: 6px;
   background: repeating-linear-gradient(90deg,var(--device-icon-mark) 0 2px,transparent 2px 4px); }
 
+.firmware {
+  display: flex; align-items: center; gap: 12px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--paper);
+  padding: 8px 15px; margin: -15px 0 27px;
+}
+.firmware h2 { font-size: 13px; letter-spacing: 0; }
+#firmware-links { display: flex; flex-wrap: wrap; gap: 4px 12px; flex: 1; }
+#firmware-links small { display: block; padding: 0 7px; color: var(--muted); font-size: 11px; }
+
 #notice { padding: 12px 15px; background: var(--success-surface); border: 1px solid var(--success-line); border-radius: 8px; margin: -12px 0 20px; overflow-wrap: anywhere; }
 #notice.warning { background: var(--warning-surface); border-color: var(--warning-line); }
 #notice.error { background: var(--error-surface); border-color: var(--error-line); }

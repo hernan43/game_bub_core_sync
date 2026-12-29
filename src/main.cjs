@@ -9,6 +9,7 @@ const {
   openCard, inspectCard, recoverCard, statusFor, installCore, installBios, canInstallCore,
 } = require('./install.cjs');
 const { biosPlan, createBiosDownloader, fetchMissingBios } = require('./bios.cjs');
+const { GUIDE_URL, fetchFirmware } = require('./firmware.cjs');
 const { arcadePlan, arcadeRecipe, createArcadeDownloader, syncArcade } = require('./arcade.cjs');
 
 const localPage = path.join(__dirname, 'index.html');
@@ -22,6 +23,7 @@ let catalog;
 let refreshing = false;
 let controller;
 let closeAfterSync = false;
+let firmware = [];
 
 function createWindow() {
   const url = pathToFileURL(localPage);
@@ -219,6 +221,16 @@ handle('card:recover', async () => {
 handle('catalog:release', async key => {
   const core = catalog?.cores.find(item => item.key === key);
   if (core?.releaseUrl) await shell.openExternal(core.releaseUrl);
+}, { duringSync: true });
+
+handle('firmware:list', async () => {
+  const found = await fetchFirmware();
+  if (found.length) firmware = found;
+  return firmware;
+}, { duringSync: true });
+handle('firmware:open', async id => {
+  const url = id === 'guide' ? GUIDE_URL : firmware.find(item => item.id === id)?.url;
+  if (url) await shell.openExternal(url);
 }, { duringSync: true });
 
 handle('sync:cancel', () => controller?.abort(), { duringSync: true });

@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('coreSync', {
   scanCard: () => ipcRenderer.invoke('card:scan'),
   recover: () => ipcRenderer.invoke('card:recover'),
   openRelease: key => ipcRenderer.invoke('catalog:release', key),
+  listFirmware: () => ipcRenderer.invoke('firmware:list'),
+  openFirmware: id => ipcRenderer.invoke('firmware:open', id),
   markFirstSelection: () => ipcRenderer.invoke('selection:initialized'),
   setTheme: theme => ipcRenderer.invoke('preference:theme', theme),
   setUnknownUpdates: enabled => ipcRenderer.invoke('preference:update-unknown', enabled),
