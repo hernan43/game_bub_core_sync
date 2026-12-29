@@ -16,8 +16,12 @@
   "devDependencies": { "electron": "45.6.0", "electron-builder": "26.18.1" },
   "build": {
     "appId": "org.coresync.gamebub",
+    "publish": null,
     "files": ["src/**/*", "package.json"],
-    "mac": { "target": "dmg", "category": "public.app-category.utilities" },
+    "mac": {
+      "target": "dmg", "category": "public.app-category.utilities",
+      "identity": "-", "hardenedRuntime": false
+    },
     "win": { "target": "nsis" },
     "linux": { "target": "AppImage", "category": "Utility" }
   }

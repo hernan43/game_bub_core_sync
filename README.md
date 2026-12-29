@@ -11,7 +11,7 @@ npm install
 npm start
 ```
 
-`npm run dist` builds a Windows NSIS installer, a macOS disk image, or a Linux AppImage on the corresponding OS. The macOS default follows the machine's architecture. On a Mac, use `npm run dist -- --mac --x64 --arm64` for separate Intel and Apple Silicon disk images. Builds are unsigned unless you configure signing credentials. The included GitHub Actions workflow builds unsigned packages on all three operating systems when run manually or on a version tag. It uploads the packages as workflow artifacts.
+`npm run dist` builds a Windows NSIS installer, a macOS disk image, or a Linux AppImage on the corresponding OS. The macOS default follows the machine's architecture. On a Mac, use `npm run dist -- --mac --x64 --arm64` for separate Intel and Apple Silicon disk images. Mac builds are ad-hoc signed, which Apple Silicon needs, and are not notarized. Windows builds are unsigned. The included GitHub Actions workflow builds packages on all three operating systems when run manually or on a version tag. It uploads the packages as workflow artifacts.
 
 The **Light** and **Dark** controls in the header use the Core Directory’s purple and lavender palette. On first launch, the app uses your system appearance. It remembers a theme you pick.
 

@@ -1,0 +1,50 @@
+name: Build desktop packages
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: windows-latest
+            platform: Windows
+            extension: exe
+          - runner: ubuntu-22.04
+            platform: Linux
+            extension: AppImage
+          - runner: macos-15
+            platform: macOS
+            extension: dmg
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm test
+      - run: npm run dist -- --mac --x64 --arm64
+        if: runner.os == 'macOS'
+      - name: Check the ad-hoc signatures
+        if: runner.os == 'macOS'
+        run: |
+          for app in dist/mac*/*.app; do
+            codesign --verify --deep --strict --verbose=2 "$app"
+          done
+      - run: npm run dist
+        if: runner.os != 'macOS'
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Game-Bub-Core-Sync-${{ matrix.platform }}
+          path: dist/*.${{ matrix.extension }}
+          if-no-files-found: error
